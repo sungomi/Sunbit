@@ -17,6 +17,7 @@ const fmtX = m => (m >= 10 ? m.toFixed(1) : m.toFixed(2)) + 'x';
 // 돈 넣고 빼기: d만큼 현금을 바꾸고 게임 손익(casino)에도 더해요
 async function cMoney(d) {
   if (!S.me) return false; const before = S.me, me = clone(before);
+  if (d < 0 && (me.cash || 0) + d < 0) return false;
   me.cash = Math.round(me.cash + d); me.casino = (me.casino || 0) + Math.round(d);
   return await saveMe(me, before);
 }
@@ -82,8 +83,11 @@ async function rocketEnd(cash) {
   const r = C.rk; if (!r || !r.live) return; r.live = false; cancelAnimationFrame(RK.raf);
   C.rkHist = [...(C.rkHist || []), r.crash].slice(-20);
   if (cash) {
-    const pay = Math.floor(r.bet * r.m), net = pay - r.bet; r.msg = `💰 ${fmtX(r.m)}에 탈출! <b class="up">+${won(net)}</b> <span class="dim">(터진 곳 ${fmtX(r.crash)})</span>`;
-    C.busy = true; await cMoney(pay); C.busy = false; C.live = false; renderCasino(); cWin(net, `🚀 ${fmtX(r.m)} 탈출 성공`); cFeed('로켓 ' + fmtX(r.m), +r.m.toFixed(2), net, r.bet);
+    const pay = Math.floor(r.bet * r.m), net = pay - r.bet;
+    C.busy = true; const ok = await cMoney(pay); C.busy = false; C.live = false;
+    if (!ok) { r.msg = `⚠️ 정산 저장에 실패했어요`; renderCasino(); renderAll(); return; }
+    r.msg = `💰 ${fmtX(r.m)}에 탈출! <b class="up">+${won(net)}</b> <span class="dim">(터진 곳 ${fmtX(r.crash)})</span>`;
+    renderCasino(); cWin(net, `🚀 ${fmtX(r.m)} 탈출 성공`); cFeed('로켓 ' + fmtX(r.m), +r.m.toFixed(2), net, r.bet);
   } else {
     r.boom = true; r.msg = `💥 ${fmtX(r.crash)}에서 펑! <b class="down">-${won(r.bet)}</b>`;
     C.live = false; renderCasino(); cLose(`💥 로켓이 ${fmtX(r.crash)}에서 터졌어요… -${won(r.bet)}`); cFeed('로켓', 0, -r.bet, r.bet);
@@ -103,8 +107,8 @@ function mineHTML() {
     <div class="mn-steps">${steps.map((m, i) => `<i class="${i < k ? 'done' : i === k && live ? 'next' : ''}">${fmtX(m)}</i>`).join('')}</div>
     <div class="mn-grid">${Array.from({ length: MN.N }, (_, i) => { const opened = r && r.open.includes(i), bomb = r && !live && r.bombs.includes(i), show = opened || (r && !live);
       return `<button type="button" class="mn-box${opened ? ' gem' : ''}${show && bomb ? ' bomb' : ''}${show && !opened && !bomb ? ' dim' : ''}" data-mn="${i}" ${live && !opened ? '' : 'disabled'}>${show ? (bomb ? '💣' : '💎') : '🎁'}</button>`; }).join('')}</div>
-    <p class="res">${r && !live ? r.msg : live ? (k ? `지금 받으면 <b class="up">${won(Math.floor(r.bet * mnMult(k)))}</b> · 다음 ${fmtX(mnMult(k + 1))}` : '아무 상자나 열어 보세요') : ''}</p>
-    ${live ? `<button class="cta buy" type="button" id="mnCash" ${k ? '' : 'disabled'}>💰 그만하고 받기 · ${won(Math.floor(r.bet * mnMult(k)))}</button>`
+    <p class="res">${r && !live ? r.msg : live ? (k ? `지금 받으면 <b class="up">${won(Math.floor(r.bet * Math.min(mnMult(k), cgCap(r.bet))))}</b> · 다음 ${fmtX(Math.min(mnMult(k + 1), cgCap(r.bet)))}` : '아무 상자나 열어 보세요') : ''}</p>
+    ${live ? `<button class="cta buy" type="button" id="mnCash" ${k ? '' : 'disabled'}>💰 그만하고 받기 · ${won(Math.floor(r.bet * Math.min(mnMult(k), cgCap(r.bet))))}</button>`
       : `<button class="cta" type="button" id="mnGo" ${bet < MINBET || C.busy ? 'disabled' : ''}>💣 <span data-betlbl>${won(bet)}</span> 걸고 시작</button>`}
   </div>`;
 }
@@ -129,8 +133,10 @@ async function mineOpen(i) {
 async function mineCash() {
   const r = C.mn; if (!r || !r.live || !r.open.length) return; r.live = false;
   const m = Math.min(mnMult(r.open.length), cgCap(r.bet)), pay = Math.floor(r.bet * m), net = pay - r.bet;
+  C.busy = true; const ok = await cMoney(pay); C.busy = false; C.live = false;
+  if (!ok) { r.msg = `⚠️ 정산 저장에 실패했어요`; renderCasino(); renderAll(); return; }
   r.msg = `💎 ${r.open.length}개 성공 · ${fmtX(m)} <b class="up">+${won(net)}</b>`;
-  C.busy = true; await cMoney(pay); C.busy = false; C.live = false; renderCasino(); cWin(net, `💎 보물 ${r.open.length}개 · ${fmtX(m)}`); cFeed('보물상자 ' + fmtX(m), +m.toFixed(2), net, r.bet); renderAll();
+  renderCasino(); cWin(net, `💎 보물 ${r.open.length}개 · ${fmtX(m)}`); cFeed('보물상자 ' + fmtX(m), +m.toFixed(2), net, r.bet); renderAll();
 }
 
 /* ───────── 🎰 슬롯: 3줄이 같으면 대박 (평균 94%) ─────────
@@ -151,7 +157,8 @@ function slotHTML() {
 async function slotGo() {
   const bet = cCanBet(); if (!bet) return;
   const res = [slPick(), slPick(), slPick()], mult = Math.min(slMult(res), cgCap(bet));
-  C.busy = true; C.sl = { res: null, msg: '' }; renderCasino(); buzz(15);
+  C.busy = true; if (!(await cMoney(-bet))) { C.busy = false; return; }
+  C.live = true; C.sl = { res: null, msg: '' }; renderCasino(); buzz(15);
   // 줄마다 빠르게 돌다가 하나씩 멈춰요. 앞 두 줄이 같으면 마지막 줄을 더 오래 돌려서 쫄깃하게
   const tease = res[0] === res[1];
   const stopAt = [700, 1150, tease ? 2300 : 1600];
@@ -167,7 +174,9 @@ async function slotGo() {
     requestAnimationFrame(tick);
   });
   const pay = Math.floor(bet * mult), net = pay - bet;
-  await cMoney(net); C.busy = false;
+  const ok = pay > 0 ? await cMoney(pay) : true;
+  C.busy = false; C.live = false;
+  if (!ok) { C.sl = { res, big: false, msg: '⚠️ 정산 저장에 실패했어요' }; renderCasino(); renderAll(); return; }
   C.sl = { res, big: mult >= 30, msg: mult > 1 ? `${res.join('')} <b class="up">${mult}배! +${won(net)}</b>` : mult === 1 ? '🍒🍒 본전!' : `꽝 <b class="down">-${won(bet)}</b>` };
   renderCasino();
   if (mult > 1) { cWin(net, mult >= 30 ? `🎰 잭팟 ${mult}배!!` : `🎰 ${mult}배`); if (mult >= 30) confetti(); } else if (!mult) { buzz(30); if (typeof SFX !== 'undefined') SFX.play('lose'); }
@@ -188,7 +197,8 @@ function raceHTML() {
 }
 async function raceGo() {
   const pick = C.rcPick; if (pick == null) return; const bet = cCanBet(); if (!bet) return;
-  C.busy = true; const r = C.rc = { run: true, pos: [0, 0, 0, 0], spd: [0, 0, 0, 0], win: -1, msg: '' }; renderCasino();
+  C.busy = true; if (!(await cMoney(-bet))) { C.busy = false; return; }
+  C.live = true; const r = C.rc = { run: true, pos: [0, 0, 0, 0], spd: [0, 0, 0, 0], win: -1, msg: '' }; renderCasino();
   await new Promise(done => {
     let last = performance.now();
     const tick = t => {
@@ -201,7 +211,9 @@ async function raceGo() {
     requestAnimationFrame(tick);
   });
   r.run = false; const ok = r.win === pick, pay = ok ? Math.floor(bet * RC.PAY) : 0, net = pay - bet;
-  await cMoney(net); C.busy = false;
+  const saved = pay > 0 ? await cMoney(pay) : true;
+  C.busy = false; C.live = false;
+  if (!saved) { r.msg = '⚠️ 정산 저장에 실패했어요'; renderCasino(); renderAll(); return; }
   r.msg = ok ? `🏆 ${pick + 1}번 1등! <b class="up">+${won(net)}</b>` : `${r.win + 1}번이 1등… <b class="down">-${won(bet)}</b>`;
   renderCasino(); if (ok) cWin(net, `🏇 ${pick + 1}번 우승!`); else cLose(`🏇 ${r.win + 1}번이 이겼어요… -${won(bet)}`);
   cFeed('경마', ok ? RC.PAY : 0, net, bet); renderAll();

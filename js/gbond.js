@@ -167,7 +167,8 @@ function gUpdateEst() {
   if (sh.qmode) gQtyToAmt(sh);
   const est = $('#kEst'), bb = $('#gBuyGo'), sb = $('#gSellGo'); if (!est || !bb) return;
   const amt = Math.floor(+sh.amt || 0), o = ((S.me || {}).gHold || {})[sh.sym], v = o ? gLotVal(sh.sym, o) : 0, y = gY(sh.sym);
-  est.innerHTML = `<span>${sh.all ? '' : `필요 금액 <b class="num">${krw(amt * (1 + G_FEE))}</b><br>연 ${y.toFixed(2)}% · 1년 이자 약 ${krw(amt * y / 100)}`}${o ? `${sh.all ? '' : '<br>'}팔 때 <b class="num">${krw((sh.all ? v : Math.min(v, amt)) * (1 - G_FEE))}</b>` : ''}</span><span class="num">현금 ${krw((S.me || {}).cash || 0)}${o ? `<br>보유 ${(+(v / (gPx(sh.sym) * G_UNIT)).toFixed(2)).toLocaleString('ko-KR')}장` : ''}</span>`;
+  const unit = gPx(sh.sym) * G_UNIT;
+  est.innerHTML = `<span>${sh.all ? '' : `필요 금액 <b class="num">${krw(amt * (1 + G_FEE))}</b><br>연 ${y.toFixed(2)}% · 1년 이자 약 ${krw(amt * y / 100)}`}${o ? `${sh.all ? '' : '<br>'}팔 때 <b class="num">${krw((sh.all ? v : Math.min(v, amt)) * (1 - G_FEE))}</b>` : ''}</span><span class="num">현금 ${krw((S.me || {}).cash || 0)}${o ? `<br>보유 ${unit > 0 ? (+(v / unit).toFixed(2)).toLocaleString('ko-KR') : '-'}장` : ''}</span>`;
   { const mq = spotQ(sh).maxQ; spotPctNow(mq ? (+sh.qty || 0) / mq : 0, sh.all); }
   const fresh = gFresh(sh.sym);
   bb.disabled = S.saving || !fresh || sh.all || amt < G_MIN || amt > gBuyMax();
@@ -181,7 +182,7 @@ function gLiveSheet() {
 }
 KSHEETS.gb = renderGBSheet;
 document.addEventListener('click', e => {
-  const goBond = rg => { S.gZoom = rg; if (S.tab !== 'coin' || S.xMkt !== 'bond') { S.xMkt = 'bond'; goTab('coin'); renderExchange(true); } };
+  const goBond = rg => { S.gZoom = rg; S.bondSub = 'world'; if (S.tab !== 'coin' || S.xMkt !== 'bond') { S.xMkt = 'bond'; goTab('coin'); renderExchange(true); } else renderExchange(true); };
   const z = e.target.closest && e.target.closest('[data-gzoom]');
   if (z) { const el = $('#gCar'), i = GRG.indexOf(z.dataset.gzoom); if (el && i >= 0) { const rg = z.dataset.gzoom; el.scrollTo({ left: i * el.clientWidth, behavior: 'smooth' }); setTimeout(() => { if (S.gZoom !== rg && gReg() !== rg) { S.gZoom = rg; renderExchange(); } }, 700); } else goBond(z.dataset.gzoom); return; }
   const pn = e.target.closest && e.target.closest('[data-gpin]');

@@ -110,7 +110,8 @@ async function kGrant40() {
 //    각자 앱이 열릴 때 스스로 반영해요(rd1 표시로 두 번 안 해요). 받는 사람은 수익률 기준(inflow)에도 더해요.
 const REDIST = { id: 'rd1', from: 'SQ4KfpCSdGWML1KLI9Sf1aqkUSi2', amt: 380285652277948, share: 34571422934358, at: 1794487200000 };
 async function kRedist() {
-  const m0 = S.me; if (!m0 || m0[REDIST.id] || S.saving || S.readOnly || S.mode !== 'live') return;
+  const m0 = S.me; if (!m0 || m0[REDIST.id] || S.saving || S.readOnly || S.mode !== 'live' || COL_P !== 'sb2_players') return;
+  if ((m0.joined || 0) >= REDIST.at) return;
   const me = clone(m0); me[REDIST.id] = 1;
   if (S.uid === REDIST.from) me.cash = Math.round((me.cash || 0) - REDIST.amt);
   else if ((m0.joined || 0) < REDIST.at) { me.cash = Math.round((me.cash || 0) + REDIST.share); me.inflow = (me.inflow || CASH0) + REDIST.share; }
@@ -373,7 +374,8 @@ function kClick(t) {
   if (d.kfrac && S.sheet.m === 'fut') { const sh = S.sheet; S.futPct = +d.kfrac; LS.set('futPct', S.futPct); sh.amtTouched = false; renderSheet(); return true; }   // 롱·숏: 비율을 기억해 두고 자동으로 채워요
   // 현물 빠른 버튼: 누를 때마다 '살 수 있는 최대'의 1·10·25·50%씩 더해요 (최대 100%)
   if ((d.kadd || d.kclr) && S.sheet.qmode && !(S.sheet.type === 'us' && uWhole(S.sheet.sym))) { const sh = S.sheet, s = spotQ(sh); sh.all = false;
-    const r = d.kclr ? 0 : Math.min(1, (s.maxQ ? (+sh.qty || 0) / s.maxQ : 0) + +d.kadd); sh.qty = r ? String(qRound(s.maxQ * r, s.dec)) : ''; const i = $('#qIn'); if (i) i.value = sh.qty;
+    const maxQ = sh.type === 'us' && sh.m === 'sell' ? (((S.me || {}).uHold || {})[sh.sym] || 0) : s.maxQ;
+    const r = d.kclr ? 0 : Math.min(1, (maxQ ? (+sh.qty || 0) / maxQ : 0) + +d.kadd); sh.qty = r ? String(qRound(maxQ * r, s.dec)) : ''; const i = $('#qIn'); if (i) i.value = sh.qty;
     document.querySelectorAll('[data-kall]').forEach(b => b.setAttribute('aria-pressed', 'false')); kUpdateEst(); uUpdateEst(); gUpdateEst(); return true; }
   if (d.kadd || d.kclr) { const sh = S.sheet, isQ = sh.type === 'us' && uWhole(sh.sym); sh.all = false;
     const max = sh.type === 'gb' ? gBuyMax() : isQ ? uCalc({ ...sh, m: 'buy', all: false }).maxQ || 0 : sh.type === 'us' ? uCalc({ ...sh, m: 'buy', all: false }).max : kMax('buy', sh.sym);

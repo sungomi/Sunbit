@@ -59,7 +59,9 @@ function fTrap() {}
 async function fScan() {
   if (!S.me || S.readOnly) return;
   for (const f of ['kFut', 'uFut']) for (const [sym, o] of Object.entries(S.me[f] || {})) {
-    const key = sym + ':' + o.at; if (FQ.scanned[key]) continue; FQ.scanned[key] = Date.now();
+    const key = sym + ':' + o.at; if (FQ.scanned[key]) continue;
+    if (f === 'uFut' && !FX.p) continue;
+    FQ.scanned[key] = Date.now();
     try {
       const from = Math.floor(o.at / 6e4) * 6e4 + 6e4;   // 들어간 다음 분부터
       let lo = Infinity, hi = 0;
@@ -70,13 +72,16 @@ async function fScan() {
         if (from < oldest) (await (await upFetch(`${UPBIT}/candles/minutes/60?market=${sym}&count=200`)).json()).forEach(c => {
           const ts = Date.parse(c.candle_date_time_utc + 'Z'); if (ts >= Math.ceil(o.at / H) * H && ts < oldest) { lo = Math.min(lo, c.low_price); hi = Math.max(hi, c.high_price); } });
       } else {
-        if (!FX.p) continue;
+        const mul = UC[sym].m === 'fx' ? 1 : FX.p;
         const bars = ((((await (await fetch('https://ts-api.cnbc.com/harmony/app/charts/1D.json?symbol=' + encodeURIComponent(UC[sym].s))).json()) || {}).barData || {}).priceBars) || [];
-        bars.forEach(b => { if (b.tradeTimeinMills >= from) { const lw = numOf(b.low), hg = numOf(b.high); if (lw) lo = Math.min(lo, lw * FX.p); if (hg) hi = Math.max(hi, hg * FX.p); } });
+        bars.forEach(b => { if (b.tradeTimeinMills >= from) { const lw = numOf(b.low), hg = numOf(b.high); if (lw) lo = Math.min(lo, lw * mul); if (hg) hi = Math.max(hi, hg * mul); } });
       }
       const cur = (S.me[f] || {})[sym];
-      if (cur && cur.at === o.at && (cur.d > 0 ? lo <= fLiqP(cur) : hi >= fLiqP(cur))) await fLiquidate(sym);
-    } catch {}
+      if (cur && cur.at === o.at && (cur.d > 0 ? lo <= fLiqP(cur) : hi >= fLiqP(cur))) {
+        if (S.saving || FQ.busy) { delete FQ.scanned[key]; continue; }
+        await fLiquidate(sym);
+      }
+    } catch { delete FQ.scanned[key]; }
   }
 }
 
@@ -95,7 +100,7 @@ async function fOpen() {
   const c = fCalc(sh); if (!c.ok) return;
   const f = fField(sh.sym), before = S.me, me = clone(before); me[f] ||= {};
   const o = me[f][sh.sym];
-  if (o) { const q = o.q + c.q, e = (o.q * o.e + c.q * c.p) / q, m = o.m - fFund(o) + c.amt; me[f][sh.sym] = { d: o.d, q, e, m, x: Math.max(1, Math.round(q * e / m)), at: now() }; }
+  if (o) { const q = o.q + c.q, e = (o.q * o.e + c.q * c.p) / q, m = Math.max(1, o.m - fFund(o) + c.amt); me[f][sh.sym] = { d: o.d, q, e, m, x: Math.max(1, Math.round(q * e / m)), at: now() }; }
   else me[f][sh.sym] = { d: sh.fd, q: c.q, e: c.p, m: c.amt, x: sh.fx, at: now() };
   me.cash = Math.round(me.cash - c.amt - c.fee);
   if (await kSave(me, before)) { addFeed({ kind: 'k_fopen', sym: sh.sym, amt: Math.round(c.N), x: sh.fx, d: sh.fd }); toast(`${sh.fd > 0 ? '🚀' : '📉'} ${fAsset(sh.sym).n} ${sh.fx}배 ${sh.fd > 0 ? '롱' : '숏'} 진입!`); showMine(mktOf(sh.sym)); }

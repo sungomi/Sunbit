@@ -18,6 +18,7 @@ function saveMe(me, before) {
 }
 function addFeed(f) {
   const item = { ...f, uid: S.uid, season: S.season.sid, ts: Date.now() };
+  Object.keys(item).forEach(k => { if (item[k] === undefined) delete item[k]; });
   if (S.mode === 'demo') { S.feed.unshift(item); LS.set('demoFeedAll', S.feed.filter(x => !x.bot)); return; }
   S.db.collection(COL_F).add(item).catch(() => {});
 }

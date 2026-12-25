@@ -124,7 +124,8 @@ async function bountyPost(tid, amt, reason) {
     return false;
   }
   if (!out) { toast('현상금을 걸지 못했어요 (현금 또는 최소 금액을 확인해 주세요)'); return false; }
-  addFeed({ kind: 'k_bty_add', target: tid, amt, total: out.total, add: out.mode === 'add', reason: out.reason || undefined });
+  const ev = { kind: 'k_bty_add', target: tid, amt, total: out.total, add: out.mode === 'add' }; if (out.reason) ev.reason = out.reason;
+  addFeed(ev);
   toast(`📜 ${nameOf(tid)}님에게 현상금 ${krw(amt)} ${out.mode === 'add' ? '추가!' : '등록!'} (총 ${krw(out.total)})`);
   buzz(50); closeSheetRaw(); renderAll();
   return true;
@@ -164,7 +165,8 @@ async function bountyClaim(tid, bullyPen = 0, how = 'atk') {
     });
   } catch { return 0; }
   if (!res) return 0;
-  addFeed({ kind: 'k_bty_claim', target: tid, amt: res.payout, total: res.total, pen: res.pen ? +res.pen.toFixed(2) : undefined, how });
+  const ev = { kind: 'k_bty_claim', target: tid, amt: res.payout, total: res.total, how }; if (res.pen) ev.pen = +res.pen.toFixed(2);
+  addFeed(ev);
   setTimeout(() => {
     bigWin(res.payout, `📜 현상금 ${krw(res.payout)} 수령!${res.pen ? ` (양학 -${Math.round(res.pen * 100)}% 차감분 의뢰인 환불)` : ''}`);
     confetti();

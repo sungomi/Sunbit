@@ -140,21 +140,41 @@ service cloud.firestore {
       allow update: if signedIn() && (
         (resource.data.status == 'open' && request.resource.data.status == 'open'
           && request.resource.data.target == resource.data.target
+          && request.resource.data.ts == resource.data.ts
           && request.resource.data.target != request.auth.uid
-          && request.resource.data.total > resource.data.total)
+          && request.resource.data.total > resource.data.total
+          && (!('reason' in request.resource.data) || (request.resource.data.reason is string && request.resource.data.reason.size() <= 40)))
         || (resource.data.status == 'open' && request.resource.data.status == 'claimed'
+          && request.resource.data.target == resource.data.target
+          && request.resource.data.total == resource.data.total
+          && request.resource.data.contributors == resource.data.contributors
+          && request.resource.data.ts == resource.data.ts
           && request.resource.data.claimedBy == request.auth.uid
           && resource.data.target != request.auth.uid
-          && !(request.auth.uid in resource.data.contributors))
+          && !(request.auth.uid in resource.data.contributors)
+          && request.resource.data.refundPool >= 0
+          && request.resource.data.refundPool <= resource.data.total)
         || (resource.data.status == 'open' && request.resource.data.status == 'defended'
-          && resource.data.target == request.auth.uid)
+          && request.resource.data.target == resource.data.target
+          && request.resource.data.total == resource.data.total
+          && request.resource.data.contributors == resource.data.contributors
+          && request.resource.data.ts == resource.data.ts
+          && resource.data.target == request.auth.uid
+          && request.resource.data.refundPool >= 0
+          && request.resource.data.refundPool <= resource.data.total)
         || (resource.data.status == 'open' && request.resource.data.status == 'expired'
+          && request.resource.data.target == resource.data.target
+          && request.resource.data.total == resource.data.total
+          && request.resource.data.contributors == resource.data.contributors
+          && request.resource.data.ts == resource.data.ts
+          && resource.data.target != request.auth.uid
           && request.resource.data.refundPool == resource.data.total)
         || (resource.data.status in ['claimed', 'defended', 'expired']
           && request.resource.data.status == resource.data.status
           && (request.auth.uid in resource.data.contributors)
           && !(request.auth.uid in resource.data.get('refunded', {}))
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['refunded']))
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['refunded'])
+          && request.resource.data.refunded.diff(resource.data.get('refunded', {})).affectedKeys().hasOnly([request.auth.uid]))
       );
       allow delete: if false;
     }

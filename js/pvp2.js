@@ -48,19 +48,20 @@ let loanBusy = false;
 async function loanSync() {
   if (!S.me || S.readOnly || S.saving || loanBusy) return;
   const me0 = S.me, me = clone(me0), msgs = []; let changed = false;
+  const src = S.mode === 'live' ? (S.atkFeed || []) : (S.feed || []);
   // ① 나에게 온 사채
-  const lseen = me0.loanSeen ?? (me0.joined || 0), loans = (S.feed || []).filter(f => f && f.kind === 'k_loan' && f.target === S.uid && f.ts > lseen).sort((a, b) => a.ts - b.ts);
+  const lseen = me0.loanSeen ?? (me0.joined || 0), loans = src.filter(f => f && f.kind === 'k_loan' && f.target === S.uid && f.ts > lseen).sort((a, b) => a.ts - b.ts);
   loans.forEach(f => { me.loanSeen = f.ts; changed = true;
     if (slaveOf(me) || f.uid === S.uid) { msgs.push(['refund', f]); return; }   // 이미 주인 있으면 돌려보내요
     me.cash = Math.round((me.cash || 0) + f.amt); me.master = { id: f.uid, debt: f.debt, amt: f.amt, at: f.ts }; msgs.push(['loan', f]); });
   // ② 상납 (노예일 때 생긴 내 수익)
   const m = slaveOf(me);
   if (m) { const tseen = Math.max(me0.trbSeen || 0, m.at), wins = (S.feed || []).filter(f => f && f.uid === S.uid && f.ts > tseen && PROFIT_OF(f) > 0).sort((a, b) => a.ts - b.ts);
-    if (wins.length) { const T = Math.min(m.debt, Math.round(wins.reduce((a, f) => a + PROFIT_OF(f), 0) * LOAN.TRIB)); me.trbSeen = wins[wins.length - 1].ts; changed = true;
+    if (wins.length) { const T = Math.min(m.debt, Math.max(0, Math.floor(me.cash || 0)), Math.round(wins.reduce((a, f) => a + PROFIT_OF(f), 0) * LOAN.TRIB)); me.trbSeen = wins[wins.length - 1].ts; changed = true;
       if (T > 0) { me.cash = Math.round(me.cash - T); me.master.debt = Math.round(m.debt - T); msgs.push(['trib', { amt: T, to: m.id, free: me.master.debt <= 0 }]); if (me.master.debt <= 0) delete me.master; } } }
   // ③ 주인: 노예가 보낸 상납·상환 받기
-  const xseen = me0.xferSeen ?? (me0.joined || 0), xs = (S.feed || []).filter(f => f && (f.kind === 'k_tribute' || f.kind === 'k_repay') && f.target === S.uid && f.ts > xseen && !f.refund).sort((a, b) => a.ts - b.ts);
-  const refunds = (S.feed || []).filter(f => f && f.kind === 'k_repay' && f.refund && f.target === S.uid && f.ts > xseen);
+  const xseen = me0.xferSeen ?? (me0.joined || 0), xs = src.filter(f => f && (f.kind === 'k_tribute' || f.kind === 'k_repay') && f.target === S.uid && f.ts > xseen && !f.refund).sort((a, b) => a.ts - b.ts);
+  const refunds = src.filter(f => f && f.kind === 'k_repay' && f.refund && f.target === S.uid && f.ts > xseen);
   [...xs, ...refunds].forEach(f => { me.cash = Math.round((me.cash || 0) + f.amt); me.xferSeen = Math.max(me.xferSeen || 0, f.ts); changed = true; msgs.push(['recv', f]); });
   if (!changed) return;
   loanBusy = true; const ok = await kSave(me, me0); loanBusy = false; if (!ok) return;

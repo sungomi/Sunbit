@@ -48,16 +48,24 @@ async function udEndPrice(r) {
   } catch { return kPx(r.sym); }
 }
 async function udSettle() {
-  const me0 = S.me, r = me0 && me0.ud; if (!r || now() < r.end || UD.settling || S.saving) return;
+  const me0 = S.me, r = me0 && me0.ud; if (!r || now() < r.end || UD.settling || S.saving || S.readOnly) return;
   UD.settling = true;
-  const p = await udEndPrice(r), diff = r.d * (p - r.e), win = diff > 0, tie = diff === 0;
-  const pay = tie ? r.bet : win ? Math.floor(r.bet * (r.m || 1.9)) : 0, net = pay - r.bet;
-  const before = S.me, me = clone(before); delete me.ud;
-  me.cash = Math.round(me.cash + pay); me.casino = (me.casino || 0) + net;
-  me.udStreak = win ? (me.udStreak || 0) + 1 : tie ? (me.udStreak || 0) : 0;
-  me.udHist = [...(me.udHist || []), win ? 'W' : tie ? 'D' : 'L'].slice(-20);
-  const ok = await kSave(me, before); UD.settling = false; UD.pts = [];
+  let ok = false, win = false, tie = false, net = 0, me = null;
+  try {
+    const p = await udEndPrice(r);
+    if (!p || !(p > 0)) return;
+    const before = S.me;
+    if (!before || !before.ud || before.ud.at !== r.at) return;
+    const diff = r.d * (p - r.e); win = diff > 0; tie = diff === 0;
+    const pay = tie ? r.bet : win ? Math.floor(r.bet * (r.m || 1.9)) : 0; net = pay - r.bet;
+    me = clone(before); delete me.ud;
+    me.cash = Math.round(me.cash + pay); me.casino = (me.casino || 0) + net;
+    me.udStreak = win ? (me.udStreak || 0) + 1 : tie ? (me.udStreak || 0) : 0;
+    me.udHist = [...(me.udHist || []), win ? 'W' : tie ? 'D' : 'L'].slice(-20);
+    ok = await kSave(me, before);
+  } finally { UD.settling = false; }
   if (!ok) return;
+  UD.pts = [];
   const c = KC[r.sym];
   if (win) { bigWin(net, `⚡ ${c.a} ${r.d > 0 ? '올랐어요' : '내렸어요'}! ${me.udStreak >= 2 ? me.udStreak + '연승 ' : ''}적중`); if (net >= 1e8 || me.udStreak >= 3) addFeed({ kind: 'casino', game: `1분 업다운 ${me.udStreak}연승`, mult: r.m, amt: net }); }
   else if (tie) toast(`➖ ${c.a} 가격이 그대로라 ${won(r.bet)} 돌려받았어요`);

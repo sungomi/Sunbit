@@ -316,7 +316,7 @@ function quickSell(key) {
   if (!S.me || S.saving || S.readOnly) return;
   if (!S.qsArm || S.qsArm.key !== key || Date.now() - S.qsArm.t > 4000) { S.qsArm = { key, t: Date.now() }; renderSheet(); return; }
   S.qsArm = null; const [k, sym] = [key[0], key.slice(2)];
-  if (k === 'g') { const sh0 = S.sheet; S.sheet = { type: 'gb', sym, all: true }; gTrade('sell').finally(() => { if (S.sheet && S.sheet.type === 'gb' && S.sheet.all) S.sheet = sh0; renderSheet(); }); return; }
+  if (k === 'g') { const sh0 = S.sheet, tmp = { type: 'gb', sym, all: true }; S.sheet = tmp; gTrade('sell').finally(() => { if (S.sheet === tmp) S.sheet = sh0; renderSheet(); }); return; }
   if (k === 'k') kSellAll(sym); else if (k === 'u') uSellAll(sym); else if (k === 'f') fClose(sym); else if (k === 'b') bondTrade(sym, 'sell', (S.me.bonds || {})[sym] || 0);
 }
 // 오른쪽 아래 떠 있는 버튼: 거래소 탭에서만. 개수와 손익을 같이 보여줘요

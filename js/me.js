@@ -18,7 +18,7 @@ function profileBody(p, isMe) {
   const H0 = allHoldings(p);
   const sum = f => H0.filter(f).reduce((a, x) => a + x.value, 0);
   const parts = [['현금', p.cash || 0, '#16b27e'], ['코인', sum(x => x.kind === 'spot' && KC[x.sym]), '#f08c00'], ['선물', sum(x => x.kind === 'fut'), '#f2414f'],
-    ['주식', sum(x => x.kind === 'us'), '#2b2745'], ['채권', sum(x => x.kind === 'gb' || (x.kind === 'fut' && GC[x.sym])), '#1450d2'], ['지분', sum(x => x.kind === 'stake'), '#7c3aed']].filter(x => x[1] > 0);
+    ['주식', sum(x => x.kind === 'us'), '#2b2745'], ['채권', sum(x => x.kind === 'gb'), '#1450d2'], ['지분', sum(x => x.kind === 'stake'), '#7c3aed']].filter(x => x[1] > 0);
   const tot = parts.reduce((a, x) => a + x[1], 0) || 1;
   const bn = okPhoto(p.banner) ? ` style="--bn:url(${p.banner})"` : '';
   const mySh = isMe && typeof myShieldEnd === 'function' ? myShieldEnd(S.uid) : 0;
@@ -35,7 +35,7 @@ function profileBody(p, isMe) {
   const HT = H0.filter(x => pTabOf(x) === pTab() || pTab() === 'all');
   h += HT.map(x => `<button type="button" class="pos" ${x.open}>${x.badge}<span class="sname"><b>${esc(x.name)} <span class="postag ${x.tagc}">${esc(x.tag)}</span></b><small class="dim num">${x.sub}${x.dist != null ? ` · 청산까지 ${(x.dist * 100).toFixed(1)}%` : ''}</small></span>
       <span class="r num"><b>${won(x.value)}</b><br><small class="${cls(x.pnl)}">${signWon(x.pnl)} (${pctTxt(x.pct)})</small></span></button>`).join('') || `<div class="empty">${pTab() !== 'all' ? '이 탭에는 가진 게 없어요.' : isMe ? '아직 아무것도 없어요. 거래소에서 시작해 보세요.' : '가진 게 없어요.'}</div>`;
-  h += `</div></div>` + pAnalysisHTML(p, w, roi, rk, H0);
+  h += `</div>` + pAnalysisHTML(p, w, roi, rk, H0);
   if (isMe) h = h.replace('<div class="sec ptabs-sec">', loanPanelHTML(p) + '<div class="sec ptabs-sec">');
   if (isMe) h += `<div class="ph-set">${[['photoBtn2', '📸 사진 바꾸기', 1], ['photoDel', '사진 지우기', !!p.photo], ['bannerDel', '배경 지우기', !!p.banner], ['bannerPick', `🖼️ 배경 바꾸기 · ${won(BANNER_COST)}`, 1], ['renameOpen', `✏️ 닉네임 · ${won(RENAME_COST)}`, 1], ['logoutBtn', '로그아웃', !!S.fb && S.mode === 'live']]
       .filter(x => x[2]).map(([id, l]) => `<button type="button" id="${id}">${l}</button>`).join('')}</div>`;
@@ -121,7 +121,7 @@ function rivalHTML(p) {
   rows.sort((a, b) => b.v - a.v);
   const stk = stakePositions(p), stop = guChief();
   const fSh = typeof focusShieldEnd === 'function' ? focusShieldEnd(p.id) : 0;
-  return `<div class="rv-hero${bn ? ' bn' : ''}"${bn} style="--c:${col}${bn ? `;--bn:url(${p.banner})` : ''}">
+  return `<div class="rv-hero${bn ? ' bn' : ''}" style="--c:${col}${bn ? `;--bn:url(${p.banner})` : ''}">
       <div class="rv-ava${on ? ' on' : ''}">${ava(p, true)}</div>
       <h2>${esc(p.name)} <span class="lvtag">⚔️LV.${lvOf(p)}</span></h2>${slaveTag(p)}
       <div class="rv-badges">${rk ? `<span class="rk${rk <= 3 ? ' t' + rk : ''}">🏆 ${rk}위</span>` : ''}${lord ? `<span>👑 ${esc(lord)}</span>` : ''}${!hideAtk && fSh > 0 ? `<span>🛡️ 보호막 ${hms(fSh - now()).slice(0, 5)}</span>` : ''}<span class="${on ? 'live' : ''}">${on ? '● 접속 중' : seenAgo(p) || '오프라인'}</span></div>

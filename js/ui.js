@@ -95,7 +95,7 @@ function renderCasino() {
     ${casinoPickerHTML()}
     ${casinoGameHTML()}
     <p class="hint">게임 결과도 총자산에 그대로 반영돼요. 섯다·로켓·보물상자는 도중에 앱을 끄면 그 판은 잃어요.</p>`;
-  if (mx < MINBET) h = `<div class="empty">현금이 부족해요. 지원금을 받거나 주식을 팔아보세요.</div>`;
+  if (mx < MINBET && !C.live && !(S.me && S.me.ud)) h = `<div class="empty">현금이 부족해요. 지원금을 받거나 주식을 팔아보세요.</div>`;
   el.innerHTML = h;
 }
 // 베팅 금액: 총자산의 1%/10%/20% 또는 직접 입력 (현금을 넘을 수 없음)
@@ -352,7 +352,7 @@ async function doJoin() {
   const inputEl = $('#nick');
   const nick = ((inputEl && inputEl.value) || '').trim().slice(0, 10) || '존버의신';
   LS.set('nick', nick);
-  const me = kInit({ name: nick, season: S.season.sid, cash: CASH0, inflow: CASH0, joined: Date.now(), casino: 0, ts: Date.now(), cpH: Math.floor(Date.now() / H), stipS: stipSlot(), g40: 1, g30: 1, taxH: Math.floor(Date.now() / H) + 1 });
+  const me = kInit({ name: nick, season: S.season.sid, cash: CASH0, inflow: CASH0, joined: Date.now(), casino: 0, ts: Date.now(), cpH: Math.floor(Date.now() / H), stipS: stipSlot(), g40: 1, g30: 1, rd1: 1, taxH: Math.floor(Date.now() / H) + 1 });
   S.saving = true; const ok = await saveMe(me, S.me); S.saving = false;
   if (ok) { addFeed({ kind: 'join' }); closeSheet(); toast('참가 완료!'); renderAll(); }
 }

@@ -164,11 +164,12 @@ function atkInfo(p, field, sym) {
     if (profit < ATK.MIN) return { ...info, ok: false, why: '수익이 너무 작아요' };
   } else {
     const o = (p[field] || {})[sym]; if (!o) return { ok: false, why: '포지션 없음' };
-    const E = fVal(o, price), rawTake = E * ATK.HUNT_TAKE, take = rawTake * (1 - pen);
-    const m2 = o.m - take, x2 = o.q * o.e / Math.max(1, m2);
-    const exec = fDead({ ...o, m: m2, x: x2 }, price) || E - take <= 0;
+    const E = fVal(o, price), rawTake = E * ATK.HUNT_TAKE, rawNet = rawTake * (1 - pen);
+    const m2 = o.m - rawNet, x2 = o.q * o.e / Math.max(1, m2);
+    const exec = fDead({ ...o, m: m2, x: x2 }, price) || E - rawNet <= 0;
+    const take = exec ? rawNet : Math.min(rawNet, Math.max(0, o.m - 1));
     const baseP = Math.min(.45, .25 + o.x * .002);
-    const rawWin = exec ? E : rawTake, win = Math.round(rawWin * (1 - pen)), keep = exec && pen ? Math.max(0, Math.round(E - win)) : 0;
+    const rawWin = exec ? E : rawTake, win = Math.round(exec ? rawWin * (1 - pen) : take), keep = exec && pen ? Math.max(0, Math.round(E - win)) : 0;
     info = { type: 'hunt', o, E, price, baseP, shift, prob: clampAtkProb(baseP + shift), cost: Math.round(E * ATK.HUNT_COST), win, rawWin: Math.round(rawWin), take: Math.round(take), keep, exec, m2, x2, pen, attLv, defLv, a };
     if (E < ATK.MIN) return { ...info, ok: false, why: '증거금이 너무 작아요' };
   }
@@ -224,7 +225,8 @@ async function doAttack(tid, field, sym) {
       Object.assign(ev, { dq: I.dq, px: I.price, gain: I.win });
     } else {
       me.cash += I.win;
-      Object.assign(ev, { oat: I.o.at, take: I.take, keep: I.keep || undefined, exec: I.exec, gain: I.win });
+      Object.assign(ev, { oat: I.o.at, take: I.take, exec: I.exec, gain: I.win });
+      if (I.keep) ev.keep = I.keep;
     }
   }
   me.cash = Math.round(me.cash);
@@ -362,6 +364,7 @@ function duelWhy(tid) {
   if (me.duel && now() < me.duel.end + 60e3) return '이미 결투 중이에요'; if (me.duelDay === kstDay(now())) return '오늘 결투권을 이미 썼어요';
   if (Object.values(S.players).some(p => p && p.duel && p.duel.t === tid && now() < p.duel.end)) return '그 사람은 지금 다른 결투 중이에요';
   if (!isOn({ id: tid, ...S.players[tid] })) return '상대가 접속 중일 때만 걸 수 있어요';
+  if (!(worth(me) > 0) || !(worth({ id: tid, ...S.players[tid] }) > 0)) return '총자산이 0원 이하일 땐 결투 못 해요';
   return 'ok';
 }
 async function duelStart(tid) {
@@ -383,13 +386,13 @@ async function duelTick() {
   const d = S.me && S.me.duel; if (!d || now() < d.end || S.saving || S.readOnly) return;
   const t = S.players[d.t]; const before = S.me, me = clone(before); delete me.duel;
   if (!t) { await kSave(me, before); return; }
-  const ra = worth(before) / d.a0 - 1, rb = worth({ id: d.t, ...t }) / d.b0 - 1, win = ra > rb;
+  const ra = d.a0 > 0 ? worth(before) / d.a0 - 1 : 0, rb = d.b0 > 0 ? worth({ id: d.t, ...t }) / d.b0 - 1 : 0, win = ra > rb;
   const reb = win ? loanRebel(me, d.t) : 0;
-  const stake = Math.round(Math.min(worth(before), worth({ id: d.t, ...t })) * DUEL.STAKE);
+  const stake = Math.max(0, Math.round(Math.min(worth(before), worth({ id: d.t, ...t })) * DUEL.STAKE));
   const amt = win ? Math.min(stake, Math.max(0, Math.floor(t.cash || 0))) : Math.min(stake, Math.max(0, Math.floor(me.cash || 0)));
   me.cash = Math.round(me.cash + (win ? amt : -amt));
   if (!(await kSave(me, before))) return;
-  const ev = { kind: 'k_duel', target: d.t, win, amt, ra: +ra.toFixed(4), rb: +rb.toFixed(4), rebel: reb || undefined }; addFeed(ev); if (reb) toast(`⛓️ 반란 성공! 빚 ${krw(reb)} 탕감`);
+  const ev = { kind: 'k_duel', target: d.t, win, amt, ra: +ra.toFixed(4), rb: +rb.toFixed(4) }; if (reb) ev.rebel = reb; addFeed(ev); if (reb) toast(`⛓️ 반란 성공! 빚 ${krw(reb)} 탕감`);
   if (S.mode === 'demo' && S.players[d.t]) S.players[d.t].cash = Math.round((S.players[d.t].cash || 0) + (win ? -amt : amt));
   if (win && typeof bountyClaim === 'function') await bountyClaim(d.t, bullyPen({ id: S.uid, ...before }, { id: d.t, ...t }), 'duel');
   if (win) bigWin(amt, `⚔️ 결투 승리! ${pctTxt(ra)} vs ${pctTxt(rb)}`); else cLose(`⚔️ 결투 패배… ${pctTxt(ra)} vs ${pctTxt(rb)} · -${krw(amt)}`);
@@ -417,7 +420,7 @@ function renderDuelBar() {
   if (S.me && S.me.duel && now() < S.me.duel.end) { d = S.me.duel; other = S.players[d.t]; }
   else { const e = Object.entries(S.players).find(([, p]) => p && p.duel && p.duel.t === S.uid && now() < p.duel.end); if (e) { d = e[1].duel; other = { id: e[0], ...e[1] }; mine = false; } }
   const show = !!d && !!other && !S.sheet && !S.profile && !S.board; el.hidden = !show; document.body.classList.toggle('has-taxbar', show); if (!show) return;
-  const meW = worth(S.me), oW = worth(mine ? { id: d.t, ...other } : other), rMe = meW / (mine ? d.a0 : d.b0) - 1, rO = oW / (mine ? d.b0 : d.a0) - 1;
+  const meW = worth(S.me), oW = worth(mine ? { id: d.t, ...other } : other), aBase = mine ? d.a0 : d.b0, bBase = mine ? d.b0 : d.a0, rMe = aBase > 0 ? meW / aBase - 1 : 0, rO = bBase > 0 ? oW / bBase - 1 : 0;
   el.innerHTML = `<span class="tb-ic">⚔️</span><span class="tb-t"><b>결투 중 vs ${esc(other.name)} · ${mmss(d.end - now())}</b><small>나 <span class="${cls(rMe)}">${pctTxt(rMe)}</span> · 상대 <span class="${cls(rO)}">${pctTxt(rO)}</span> · ${rMe > rO ? '이기는 중 🔥' : '지는 중 😰'}</small></span>`;
 }
 document.addEventListener('click', e => { const t = e.target.closest && e.target.closest('[data-duel]'); if (t) duelStart(t.dataset.duel); });
@@ -463,8 +466,8 @@ async function sfGive(tid, amt) {
   const I = snipeInfo(tid); if (!I.ok) { toast(I.why); return; } if (S.saving || S.readOnly) return;
   amt = Math.min(Math.floor(amt), I.left, Math.floor(S.me.cash)); if (!(amt > 0)) return;
   const before = S.me, me = clone(before); me.sf ||= {}; const c = me.sf[tid], fresh = c && c.at > sfLast(tid) && now() - c.at < SNIPE.EXPIRE;
+  if (c && !fresh) { toast('이전 저격 모금을 정산 중이에요. 잠시 후 다시 눌러 주세요'); return; }
   me.sf[tid] = { amt: (fresh ? c.amt : 0) + amt, at: fresh ? c.at : now() }; me.cash = Math.round(me.cash - amt);
-  if (fresh === false && c) me.cash = Math.round(me.cash);   // (지난 판 기록은 정산 루프가 처리)
   const full = I.pool + amt >= I.goal;
   let ev = null;
   if (full) {   // 목표 달성 → 내가 바로 발사
@@ -474,7 +477,7 @@ async function sfGive(tid, amt) {
     me.sfFire = { t: tid, ts: now(), ok, X, pool, rank: I.tr, roll: ev.roll, p: I.prob };
   }
   if (!(await kSave(me, before))) return;
-  if (ev) { addFeed(ev); if (S.mode === 'demo' && S.players[tid]) { const t = S.players[tid]; t.cash = Math.round((t.cash || 0) + (ev.ok ? -ev.X : Math.floor(ev.pool / 2))); } }
+  if (ev) { addFeed(ev); if (S.mode === 'demo' && S.players[tid]) { const t = S.players[tid]; t.cash = Math.max(0, Math.round((t.cash || 0) + (ev.ok ? -ev.X : Math.floor(ev.pool / 2)))); } }
   else { addFeed({ kind: 'k_sfund', target: tid, amt, pool: I.pool + amt, goal: I.goal }); toast(`🎯 ${I.t.name}님 저격 모금에 ${krw(amt)} 보탰어요 · ${Math.round((I.pool + amt) / I.goal * 100)}%`); }
   renderAll(); if (S.sheet && S.sheet.type === 'snipe') renderSheet();
 }
@@ -501,7 +504,7 @@ async function snipeSync() {
   });
   // 당한 사람: 나를 향한 발사 기록 반영 (sfFires가 중복 발사를 걸러내어 1번만 반영됨)
   const seen = me0.sfSeen ?? (me0.joined || 0), hits = sfFires(S.uid).filter(f => f.ts > seen).sort((a, b) => a.ts - b.ts);
-  hits.forEach(f => { me.cash = Math.round(me.cash + (f.ok ? -f.X : Math.floor(f.pool / 2))); msgs.push(f.ok ? ['lose', f.X, `🎯 ${f.n || '여러'}명이 모은 저격에 맞았어요! -${krw(f.X)} (30분 보호막)`] : ['win', Math.floor(f.pool / 2), `🛡️ 저격 모금 ${krw(f.pool)}을 막아냈어요! 방어 보상`]); });
+  hits.forEach(f => { me.cash = Math.max(0, Math.round(me.cash + (f.ok ? -f.X : Math.floor(f.pool / 2)))); msgs.push(f.ok ? ['lose', f.X, `🎯 ${f.n || '여러'}명이 모은 저격에 맞았어요! -${krw(f.X)} (30분 보호막)`] : ['win', Math.floor(f.pool / 2), `🛡️ 저격 모금 ${krw(f.pool)}을 막아냈어요! 방어 보상`]); });
   if (hits.length) { me.sfSeen = hits[hits.length - 1].ts; changed = true; }
   if (!changed) return;
   sfBusy = true; const ok = await kSave(me, me0); sfBusy = false; if (!ok) return;

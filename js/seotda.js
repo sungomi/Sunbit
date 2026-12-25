@@ -203,7 +203,8 @@ async function sdAct(mode) {
     const effMult = Math.min(rawMult * (r.myBet / r.bet), cgCap(r.bet));
     const pay = Math.floor(r.bet * effMult);
     const net = pay - r.myBet;
-    C.busy = true; await cMoney(pay); C.busy = false;
+    C.busy = true; const saved = await cMoney(pay); C.busy = false;
+    if (!saved) { r.msg = '⚠️ 정산 저장에 실패했어요'; renderCasino(); renderAll(); return; }
     r.win = true;
     r.msg = `🎉 <b>${esc(r.pHand.name)}</b> 승리! <b class="up">+${won(net)}</b>${cmp.note ? `<br><small>${esc(cmp.note)}</small>` : ''}`;
     C.sdHist = [...(C.sdHist || []), { c: 'W', l: '승' }].slice(-20);
@@ -212,7 +213,8 @@ async function sdAct(mode) {
     if (cmp.bonus || r.myBet >= r.bet * 3) confetti();
     cFeed('섯다 ' + r.pHand.name, +(pay / r.bet).toFixed(1), net, r.myBet);
   } else if (cmp.res === 'rematch' || cmp.res === 'tie') {
-    C.busy = true; await cMoney(r.myBet); C.busy = false;
+    C.busy = true; const saved = await cMoney(r.myBet); C.busy = false;
+    if (!saved) { r.msg = '⚠️ 환불 저장에 실패했어요'; renderCasino(); renderAll(); return; }
     r.msg = `${esc(cmp.note || '무승부 · 판돈 환불')}`;
     C.sdHist = [...(C.sdHist || []), { c: 'T', l: '무' }].slice(-20);
     renderCasino(); toast(cmp.note || '🤝 무승부! 판돈을 돌려받았어요');
