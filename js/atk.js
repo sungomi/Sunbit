@@ -333,6 +333,15 @@ async function heartbeat() {
   const before = S.me, me = clone(before); me.seen = now(); await kSave(me, before);
 }
 const liveCount = () => activePlayers().filter(isOn).length;
+/* 운영자 현황판: 화면을 보고 있는 동안 1분마다 신호만 보내요. 닉네임·계정·지갑은 보내지 않고, 무작위 번호로 인원수만 세요. 실패해도 게임에는 영향이 없어요. */
+function countMe() {
+  if (S.mode !== 'live' || !S.me || document.visibilityState !== 'visible' || location.hostname !== 'sungomi.github.io') return;
+  try {
+    let id = LS.get('countId', ''); if (!id) { id = crypto.randomUUID(); LS.set('countId', id); }
+    navigator.sendBeacon('https://kwsurvival.cloud/api/sunbit', JSON.stringify({ id }));
+  } catch {}
+}
+setInterval(countMe, 60e3); setTimeout(countMe, 8000);
 
 document.addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('atk-help') && S.sheet && S.sheet.type === 'atk') S.sheet.help = e.target.open; }, true);
 
